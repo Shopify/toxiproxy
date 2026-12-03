@@ -5,8 +5,71 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/rs/zerolog"
+
+	server "github.com/Shopify/toxiproxy/v2"
 	toxiproxy "github.com/Shopify/toxiproxy/v2/client"
 )
+
+func TestClientNamesWithURLCharacters(t *testing.T) {
+	names := []string{
+		"redis", "redis?primary", "redis#replica", "redis%blue", "redis cache", "redis+caché",
+	}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			api := server.NewServer(server.NewMetricsContainer(prometheus.NewRegistry()), zerolog.Nop())
+			t.Cleanup(func() {
+				if err := api.Collection.Clear(); err != nil {
+					t.Error(err)
+				}
+			})
+			httpServer := httptest.NewServer(api.Routes())
+			defer httpServer.Close()
+			client := toxiproxy.NewClient(httpServer.URL)
+
+			if _, err := client.CreateProxy(name, "127.0.0.1:0", "127.0.0.1:9"); err != nil {
+				t.Fatal(err)
+			}
+			proxy, err := client.Proxy(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := proxy.Disable(); err != nil {
+				t.Fatal(err)
+			}
+			const toxicName = "latency?#% slow+caché"
+			_, err = proxy.AddToxic(
+				toxicName, "latency", "downstream", 1, toxiproxy.Attributes{"latency": 10},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			toxics, err := proxy.Toxics()
+			if err != nil || len(toxics) != 1 || toxics[0].Name != toxicName {
+				t.Fatalf("Toxics() = %v, %v", toxics, err)
+			}
+			updated, err := proxy.UpdateToxic(toxicName, 0.5, toxiproxy.Attributes{"latency": 20})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if updated.Name != toxicName || updated.Toxicity != 0.5 ||
+				updated.Attributes["latency"] != float64(20) {
+				t.Fatalf("unexpected updated toxic: %+v", updated)
+			}
+			if err := proxy.RemoveToxic(toxicName); err != nil {
+				t.Fatal(err)
+			}
+			if err := proxy.Delete(); err != nil {
+				t.Fatal(err)
+			}
+			proxies, err := client.Proxies()
+			if err != nil || len(proxies) != 0 {
+				t.Fatalf("Proxies() after deletion = %v, %v", proxies, err)
+			}
+		})
+	}
+}
 
 func TestClient_Headers(t *testing.T) {
 	t.Parallel()

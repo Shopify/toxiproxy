@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -97,7 +98,7 @@ func (client *Client) CreateProxy(name, listen, upstream string) (*Proxy, error)
 
 // Proxy returns a proxy by name.
 func (client *Client) Proxy(name string) (*Proxy, error) {
-	resp, err := client.get("/proxies/" + name)
+	resp, err := client.get("/proxies/" + url.PathEscape(name))
 	if err != nil {
 		return nil, err
 	}
