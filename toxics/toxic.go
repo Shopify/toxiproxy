@@ -2,7 +2,6 @@ package toxics
 
 import (
 	"fmt"
-	"math/rand"
 	"reflect"
 	"sync"
 	"time"
@@ -91,7 +90,7 @@ func NewToxicStub(input <-chan *stream.StreamChunk, output chan<- *stream.Stream
 func (s *ToxicStub) Run(toxic *ToxicWrapper) {
 	s.running = make(chan struct{})
 	defer close(s.running)
-	randomToxicity := rand.Float32() // #nosec G404 -- was ignored before too
+	randomToxicity := randFloat32()
 	if randomToxicity < toxic.Toxicity {
 		toxic.Pipe(s)
 	} else {
