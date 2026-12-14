@@ -2,7 +2,6 @@ package toxics
 
 import (
 	"errors"
-	"math/rand"
 	"time"
 
 	"github.com/Shopify/toxiproxy/v2/stream"
@@ -41,7 +40,7 @@ func (t *SlicerToxic) chunk(start int, end int) []int {
 	mid := start + (end-start)/2
 
 	if t.SizeVariation > 0 {
-		mid += rand.Intn(t.SizeVariation*2) - t.SizeVariation // #nosec G404 -- was ignored before too
+		mid += randIntn(t.SizeVariation*2) - t.SizeVariation
 	}
 
 	if mid <= start || mid >= end {
