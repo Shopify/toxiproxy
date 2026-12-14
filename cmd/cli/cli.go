@@ -53,6 +53,12 @@ var toxicDescription = `
   slicer:     slice data into bits with optional delay
               average_size=<bytes>,size_variation=<bytes>,delay=<microseconds>
 
+  limit_data: close the connection after a number of bytes have been transmitted
+              bytes=<bytes>
+
+  packet_loss: randomly drop chunks of data, with optional burst loss
+              loss_rate=<0.0-1.0>,correlation=<0.0-1.0>
+
   toxic add:
     usage: toxiproxy-cli toxic add --type <toxicType> [--downstream|--upstream] \
             --toxicName <toxicName> [--toxicity <float>] \
