@@ -211,7 +211,33 @@ binaries and system packages for your architecture.
 ```bash
 $ wget -O toxiproxy-2.13.0.deb https://github.com/Shopify/toxiproxy/releases/download/v2.13.0/toxiproxy_2.13.0_linux_amd64.deb
 $ sudo dpkg -i toxiproxy-2.13.0.deb
-$ sudo service toxiproxy start
+$ toxiproxy-server
+```
+
+The package installs `toxiproxy-server` and `toxiproxy-cli` in `/usr/bin`
+(use the `linux_arm64` package on ARM). It doesn't install a service, so start
+the server yourself as above. To run it in the background under systemd, save
+a unit like this one as `/etc/systemd/system/toxiproxy.service`:
+
+```ini
+[Unit]
+Description=Toxiproxy
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/toxiproxy-server -host localhost -port 8474
+Restart=on-failure
+DynamicUser=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then enable and start it:
+
+```bash
+$ sudo systemctl daemon-reload
+$ sudo systemctl enable --now toxiproxy
 ```
 
 **OS X**
