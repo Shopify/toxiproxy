@@ -157,9 +157,10 @@ func (link *ToxicLink) write(
 		Str("link_addr", fmt.Sprintf("%p", link)).
 		Logger()
 
-	defer close(link.writeDone)
-
 	bytes, err := io.Copy(dest, link.output)
+	// RemoveLink may wait for a toxic removal that is still flushing to this link.
+	// Signal that the output has no reader before acquiring the collection lock.
+	close(link.writeDone)
 	if err != nil {
 		logger.Warn().
 			Int64("bytes", bytes).
