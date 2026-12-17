@@ -1,5 +1,7 @@
 # [Unreleased]
 
+- List the `limit_data` and `packet_loss` toxics in `toxiproxy-cli toxic --help` (#803, @o-benz)
+
 # [2.13.0] - 2026-10-14
 
 - Reject slicer toxics with `average_size` <= 0 or `size_variation` outside `[0, average_size]`,
