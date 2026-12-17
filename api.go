@@ -170,11 +170,14 @@ func (server *ApiServer) Routes() *mux.Router {
 		Name("ToxicIndex")
 	r.HandleFunc("/proxies/{proxy}/toxics", server.ToxicCreate).Methods("POST").
 		Name("ToxicCreate")
-	r.HandleFunc("/proxies/{proxy}/toxics/{toxic}", server.ToxicShow).Methods("GET").
+	// mux matches the decoded path, so even an escaped slash splits a name
+	// into segments unless the final variable matches the rest of the path.
+	const toxicPath = "/proxies/{proxy}/toxics/{toxic:.+}"
+	r.HandleFunc(toxicPath, server.ToxicShow).Methods("GET").
 		Name("ToxicShow")
-	r.HandleFunc("/proxies/{proxy}/toxics/{toxic}", server.ToxicUpdate).Methods("POST", "PATCH").
+	r.HandleFunc(toxicPath, server.ToxicUpdate).Methods("POST", "PATCH").
 		Name("ToxicUpdate")
-	r.HandleFunc("/proxies/{proxy}/toxics/{toxic}", server.ToxicDelete).Methods("DELETE").
+	r.HandleFunc(toxicPath, server.ToxicDelete).Methods("DELETE").
 		Name("ToxicDelete")
 
 	r.HandleFunc("/version", server.Version).Methods("GET").Name("Version")
