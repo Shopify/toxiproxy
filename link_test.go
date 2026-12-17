@@ -420,6 +420,9 @@ func TestWriteClosesWriteDoneWhenDestinationDies(t *testing.T) {
 	pr, pw := io.Pipe()
 	pr.Close()
 
+	// RemoveToxic and ResetToxics hold this lock while flushing to link.output.
+	// They need writeDone to close before they can release the lock.
+	proxy.Toxics.Lock()
 	writeReturned := make(chan struct{})
 	go func() {
 		link.write(nil, "test", server, pw)
@@ -433,15 +436,16 @@ func TestWriteClosesWriteDoneWhenDestinationDies(t *testing.T) {
 	}()
 
 	select {
-	case <-writeReturned:
-	case <-time.After(2 * time.Second):
-		t.Fatal("write did not return after its destination failed")
+	case <-link.writeDone:
+	case <-time.After(tightRegressionBound):
+		t.Error("writeDone did not close while the collection was locked")
 	}
+	proxy.Toxics.Unlock()
 
 	select {
-	case <-link.writeDone:
-	default:
-		t.Fatal("writeDone was not closed once write stopped draining link.output")
+	case <-writeReturned:
+	case <-time.After(tightRegressionBound):
+		t.Fatal("write did not return after its destination failed")
 	}
 }
 
