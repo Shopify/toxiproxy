@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"math/rand"
 	"net"
 	"os"
 	"os/signal"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/Shopify/toxiproxy/v2"
 	"github.com/Shopify/toxiproxy/v2/collectors"
+	"github.com/Shopify/toxiproxy/v2/toxics"
 )
 
 type cliArguments struct {
@@ -68,7 +68,7 @@ func run() error {
 		return nil
 	}
 
-	rand.New(rand.NewSource(cli.seed)) // #nosec G404 -- ignoring this rule
+	toxics.Seed(cli.seed)
 
 	logger := setupLogger()
 	log.Logger = logger

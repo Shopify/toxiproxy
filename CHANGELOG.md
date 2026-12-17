@@ -1,5 +1,9 @@
 # [Unreleased]
 
+- Make the server's `-seed` flag repeat random toxic behavior again: latency jitter, slice sizes,
+  toxicity and packet loss now draw from a source seeded by it. It had no effect since #559, and
+  Go 1.24 made `rand.Seed` a no-op (#804, @o-benz; builds on #610 by @tboloo)
+
 # [2.13.0] - 2026-10-14
 
 - Reject slicer toxics with `average_size` <= 0 or `size_variation` outside `[0, average_size]`,
