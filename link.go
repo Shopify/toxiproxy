@@ -100,7 +100,12 @@ func (link *ToxicLink) Start(
 			link.stubs[i].State = stateful.NewState()
 		}
 
-		if _, ok := toxic.Toxic.(*toxics.ResetToxic); ok {
+		// Roll toxicity once, so SetLinger(0) is only applied when reset_peer
+		// will actually run. Otherwise every normal close on this connection
+		// becomes a TCP RST, even with toxicity 0 (see #603).
+		enabled := toxic.Roll()
+
+		if _, ok := toxic.Toxic.(*toxics.ResetToxic); ok && enabled {
 			if err := source.(*net.TCPConn).SetLinger(0); err != nil {
 				logger.Err(err).
 					Str("toxic", toxic.Type).
@@ -114,7 +119,7 @@ func (link *ToxicLink) Start(
 			}
 		}
 
-		go link.stubs[i].Run(toxic)
+		go link.stubs[i].RunToxic(toxic, enabled)
 	}
 
 	go link.write(labels, name, server, dest)
