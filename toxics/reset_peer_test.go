@@ -2,6 +2,9 @@ package toxics_test
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -40,6 +43,72 @@ func TestResetToxicWithTimeoutDownstream(t *testing.T) {
 		time.Duration(resetToxic.Timeout)*time.Millisecond,
 		time.Duration(resetToxic.Timeout+10)*time.Millisecond,
 	)
+}
+
+// A reset_peer toxic with toxicity 0 must never fire, so when the upstream
+// closes normally the client should see a clean EOF, not a connection reset.
+// Regression test for https://github.com/Shopify/toxiproxy/issues/603.
+func TestResetToxicZeroToxicityClosesCleanly(t *testing.T) {
+	ln, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		t.Fatal("Failed to create TCP server", err)
+	}
+	defer ln.Close()
+
+	proxy := NewTestProxy("test", ln.Addr().String())
+	proxy.Start()
+	defer proxy.Stop()
+
+	toxicJSON, err := json.Marshal(map[string]interface{}{
+		"name":       "reset_zero",
+		"type":       "reset_peer",
+		"stream":     "downstream",
+		"toxicity":   0,
+		"attributes": &toxics.ResetToxic{},
+	})
+	if err != nil {
+		t.Fatal("Failed to marshal toxic", err)
+	}
+	if _, err := proxy.Toxics.AddToxicJson(bytes.NewReader(toxicJSON)); err != nil {
+		t.Fatal("Failed to add toxic", err)
+	}
+
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			t.Error("Unable to accept TCP connection", err)
+			return
+		}
+		scan := bufio.NewScanner(conn)
+		if scan.Scan() {
+			conn.Write([]byte(msg))
+		}
+		conn.Close() // upstream closes normally, like an idle keep-alive timeout
+	}()
+
+	conn, err := net.Dial("tcp", proxy.Listen)
+	if err != nil {
+		t.Fatal("Unable to dial TCP server", err)
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+
+	if _, err := conn.Write([]byte(msg)); err != nil {
+		t.Fatal("Failed writing TCP payload", err)
+	}
+	got, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil || got != msg {
+		t.Fatalf("Expected payload %q, got %q (err: %v)", msg, got, err)
+	}
+
+	tmp := make([]byte, 100)
+	_, err = conn.Read(tmp)
+	if errors.Is(err, syscall.ECONNRESET) {
+		t.Fatal("toxicity 0 reset_peer reset the connection on a normal close")
+	}
+	if err != io.EOF {
+		t.Fatalf("Expected EOF from a normal close, got: %v", err)
+	}
 }
 
 func checkConnectionState(t *testing.T, listenAddress string) {

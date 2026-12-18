@@ -86,13 +86,24 @@ func NewToxicStub(input <-chan *stream.StreamChunk, output chan<- *stream.Stream
 	}
 }
 
+// Roll decides whether this toxic applies to a connection, based on its toxicity.
+func (toxic *ToxicWrapper) Roll() bool {
+	return rand.Float32() < toxic.Toxicity // #nosec G404 -- was ignored before too
+}
+
 // Begin running a toxic on this stub, can be interrupted.
 // Runs a noop toxic randomly depending on toxicity.
 func (s *ToxicStub) Run(toxic *ToxicWrapper) {
+	s.RunToxic(toxic, toxic.Roll())
+}
+
+// RunToxic runs the toxic on this stub if enabled is true, or a noop toxic otherwise.
+// Use it when the toxicity roll has already been made, so that anything set up
+// for the toxic (such as SetLinger for reset_peer) matches what actually runs.
+func (s *ToxicStub) RunToxic(toxic *ToxicWrapper, enabled bool) {
 	s.running = make(chan struct{})
 	defer close(s.running)
-	randomToxicity := rand.Float32() // #nosec G404 -- was ignored before too
-	if randomToxicity < toxic.Toxicity {
+	if enabled {
 		toxic.Pipe(s)
 	} else {
 		new(NoopToxic).Pipe(s)
