@@ -152,12 +152,15 @@ dockers:
   - <<: *docker
     goarch: arm
     goarm: "7"
+    ids:
+      - server-arm
+      - client-arm
     image_templates:
       - ghcr.io/shopify/toxiproxy:{{ .Version }}-armv7
       - ghcr.io/shopify/toxiproxy:v{{ .Major }}-armv7
       - ghcr.io/shopify/toxiproxy:v{{ .Major }}.{{ .Minor }}-armv7
     build_flag_templates:
-      - --platform=linux/arm/v6
+      - --platform=linux/arm/v7
       - --no-cache
       - --label=org.opencontainers.image.title={{ .ProjectName }}
       - --label=org.opencontainers.image.description={{ .ProjectName }}
@@ -170,6 +173,9 @@ dockers:
   - <<: *docker
     goarch: arm
     goarm: "6"
+    ids:
+      - server-arm
+      - client-arm
     image_templates:
       - ghcr.io/shopify/toxiproxy:{{ .Version }}-armv6
       - ghcr.io/shopify/toxiproxy:v{{ .Major }}-armv6
