@@ -252,6 +252,34 @@ pass `-e TOXIPROXY_AUTH_TOKEN=<token>` if other machines can reach the host (see
 $ docker run --rm --entrypoint="/toxiproxy-cli" -it ghcr.io/shopify/toxiproxy list
 ```
 
+**Docker Compose example**
+
+This local example routes HTTP traffic from your host through Toxiproxy to a web service. Only the proxy port is published, and only on the host's loopback interface. The Toxiproxy API stays inside the Compose network.
+
+Save these two files in the same directory as `compose.yaml` and `toxiproxy.json`, respectively:
+
+```yaml
+services:
+  web:
+    image: nginx:alpine
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.13.0
+    command: ["-host=0.0.0.0", "-config=/toxiproxy.json"]
+    depends_on: [web]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./toxiproxy.json:/toxiproxy.json:ro
+```
+
+```json
+[
+  {"name":"web", "listen":"0.0.0.0:8080", "upstream":"web:80", "enabled":true}
+]
+```
+
+Run `docker compose up -d` and, after the services start, run `curl http://127.0.0.1:8080/`. You should see the default Nginx page. Toxiproxy loads the proxy from `toxiproxy.json` on startup; `web` is the upstream's Compose service name. Run `docker compose down` when finished.
+
 **Source**
 
 If you have Go installed, you can build Toxiproxy from source using the make file:
