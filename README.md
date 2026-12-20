@@ -241,15 +241,18 @@ Old versions `<= 2.1.4` are available on on [Docker Hub](https://hub.docker.com/
 
 ```bash
 $ docker pull ghcr.io/shopify/toxiproxy
-$ docker run --rm -it ghcr.io/shopify/toxiproxy
+$ docker run --rm -it --name toxiproxy ghcr.io/shopify/toxiproxy
 ```
 
 If using Toxiproxy from the host rather than other containers, enable host networking with `--net=host`.
 The image binds the API to `0.0.0.0`, so with host networking it is reachable on every host interface;
 pass `-e TOXIPROXY_AUTH_TOKEN=<token>` if other machines can reach the host (see [HTTP API](#http-api)).
 
+From a second terminal, run the CLI in the same container. The CLI defaults to
+`localhost:8474`, which would point to the wrong container if started separately.
+
 ```shell
-$ docker run --rm --entrypoint="/toxiproxy-cli" -it ghcr.io/shopify/toxiproxy list
+$ docker exec toxiproxy /toxiproxy-cli list
 ```
 
 **Source**
