@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/url"
 )
 
 type Proxy struct {
@@ -35,8 +36,8 @@ func (proxy *Proxy) Save() error {
 	var resp []byte
 	if proxy.created {
 		// TODO: Release PATCH only for v3.0
-		// resp, err = proxy.client.patch("/proxies/"+proxy.Name, data)
-		resp, err = proxy.client.post("/proxies/"+proxy.Name, data)
+		// resp, err = proxy.client.patch("/proxies/"+url.PathEscape(proxy.Name), data)
+		resp, err = proxy.client.post("/proxies/"+url.PathEscape(proxy.Name), data)
 	} else {
 		resp, err = proxy.client.post("/proxies", data)
 	}
@@ -70,7 +71,7 @@ func (proxy *Proxy) Disable() error {
 // the proxy such as listen port and active toxics will be deleted as well. If you just wish to
 // stop and later enable a proxy, use `Enable()` and `Disable()`.
 func (proxy *Proxy) Delete() error {
-	err := proxy.client.delete("/proxies/" + proxy.Name)
+	err := proxy.client.delete("/proxies/" + url.PathEscape(proxy.Name))
 	if err != nil {
 		return fmt.Errorf("Delete: %w", err)
 	}
@@ -79,7 +80,7 @@ func (proxy *Proxy) Delete() error {
 
 // Toxics returns a map of all the active toxics and their attributes.
 func (proxy *Proxy) Toxics() (Toxics, error) {
-	resp, err := proxy.client.get("/proxies/" + proxy.Name + "/toxics")
+	resp, err := proxy.client.get("/proxies/" + url.PathEscape(proxy.Name) + "/toxics")
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +114,7 @@ func (proxy *Proxy) AddToxic(
 	}
 
 	resp, err := proxy.client.post(
-		"/proxies/"+proxy.Name+"/toxics",
+		"/proxies/"+url.PathEscape(proxy.Name)+"/toxics",
 		bytes.NewReader(request),
 	)
 	if err != nil {
@@ -144,7 +145,7 @@ func (proxy *Proxy) UpdateToxic(name string, toxicity float32, attrs Attributes)
 	}
 
 	resp, err := proxy.client.patch(
-		"/proxies/"+proxy.Name+"/toxics/"+name,
+		"/proxies/"+url.PathEscape(proxy.Name)+"/toxics/"+url.PathEscape(name),
 		bytes.NewReader(request),
 	)
 	if err != nil {
@@ -162,5 +163,7 @@ func (proxy *Proxy) UpdateToxic(name string, toxicity float32, attrs Attributes)
 
 // RemoveToxic renives the toxic with the given name.
 func (proxy *Proxy) RemoveToxic(name string) error {
-	return proxy.client.delete("/proxies/" + proxy.Name + "/toxics/" + name)
+	return proxy.client.delete(
+		"/proxies/" + url.PathEscape(proxy.Name) + "/toxics/" + url.PathEscape(name),
+	)
 }
