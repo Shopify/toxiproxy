@@ -93,22 +93,30 @@ func run() error {
 	}
 
 	addr := net.JoinHostPort(cli.host, cli.port)
+	listenErr := make(chan error, 1)
 	go func(server *toxiproxy.ApiServer, addr string) {
 		err := server.Listen(addr)
 		if err != nil {
 			server.Logger.Err(err).Msg("Server finished with error")
 		}
+		listenErr <- err
 	}(server, addr)
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
-	<-signals
-	server.Logger.Info().Msg("Shutdown started")
-	err := server.Shutdown()
-	if err != nil {
-		logger.Err(err).Msg("Shutdown finished with error")
+	defer signal.Stop(signals)
+
+	select {
+	case err := <-listenErr:
+		return err
+	case <-signals:
+		server.Logger.Info().Msg("Shutdown started")
+		err := server.Shutdown()
+		if err != nil {
+			logger.Err(err).Msg("Shutdown finished with error")
+		}
+		return nil
 	}
-	return nil
 }
 
 func setupLogger() zerolog.Logger {
