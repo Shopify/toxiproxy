@@ -118,3 +118,38 @@ func TestTimeoutToxicClosesConnectionOnRemove(t *testing.T) {
 		}
 	})
 }
+
+func TestTimeoutToxicClosesWhileDataIsFlowing(t *testing.T) {
+	WithEstablishedProxy(t, func(conn, serverConn net.Conn, proxy *toxiproxy.Proxy) {
+		_, err := proxy.Toxics.AddToxicJson(
+			ToxicToJson(t, "timeout", "timeout", "upstream", &toxics.TimeoutToxic{Timeout: 200}),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Keep sending more often than the timeout.
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			for {
+				select {
+				case <-done:
+					return
+				case <-time.After(20 * time.Millisecond):
+					if _, err := conn.Write([]byte("hello")); err != nil {
+						return
+					}
+				}
+			}
+		}()
+
+		err = serverConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = serverConn.Read(make([]byte, 16)); err != io.EOF {
+			t.Fatal("Expected the connection to be closed after the timeout, got:", err)
+		}
+	})
+}

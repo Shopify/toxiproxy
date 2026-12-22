@@ -11,35 +11,26 @@ type TimeoutToxic struct {
 }
 
 func (t *TimeoutToxic) Pipe(stub *ToxicStub) {
-	timeout := time.Duration(t.Timeout) * time.Millisecond
-	if timeout > 0 {
-		for {
-			select {
-			case <-time.After(timeout):
+	// The timer is created once so that incoming data does not restart it.
+	// A nil channel never fires, which keeps the connection open for timeout 0.
+	var expired <-chan time.Time
+	if t.Timeout > 0 {
+		expired = time.After(time.Duration(t.Timeout) * time.Millisecond)
+	}
+
+	for {
+		select {
+		case <-expired:
+			stub.Close()
+			return
+		case <-stub.Interrupt:
+			return
+		case c := <-stub.Input:
+			if c == nil {
 				stub.Close()
 				return
-			case <-stub.Interrupt:
-				return
-			case c := <-stub.Input:
-				if c == nil {
-					stub.Close()
-					return
-				}
-				// Drop the data on the ground.
 			}
-		}
-	} else {
-		for {
-			select {
-			case <-stub.Interrupt:
-				return
-			case c := <-stub.Input:
-				if c == nil {
-					stub.Close()
-					return
-				}
-				// Drop the data on the ground.
-			}
+			// Drop the data on the ground.
 		}
 	}
 }
