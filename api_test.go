@@ -186,6 +186,23 @@ func TestPopulateProxy(t *testing.T) {
 	})
 }
 
+func TestPopulatedProxyCanBeSaved(t *testing.T) {
+	WithServer(t, func(addr string) {
+		testProxies, err := client.Populate([]tclient.Proxy{
+			{Name: "one", Listen: "localhost:7070", Upstream: "localhost:7171", Enabled: true},
+		})
+		if err != nil {
+			t.Fatal("Unable to populate:", err)
+		}
+
+		err = testProxies[0].Disable()
+		if err != nil {
+			t.Fatal("Unable to disable a populated proxy:", err)
+		}
+		AssertProxyUp(t, "localhost:7070", false)
+	})
+}
+
 func TestPopulateDefaultEnabled(t *testing.T) {
 	WithServer(t, func(addr string) {
 		request := []byte(

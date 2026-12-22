@@ -1,5 +1,8 @@
 # [Unreleased]
 
+- Fix saving, enabling or disabling a proxy returned by the Go client's `Populate` failing with
+  "proxy already exists"
+
 # [2.13.0] - 2026-10-14
 
 - Reject slicer toxics with `average_size` <= 0 or `size_variation` outside `[0, average_size]`,

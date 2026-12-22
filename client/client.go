@@ -138,6 +138,7 @@ func (client *Client) Populate(config []Proxy) ([]*Proxy, error) {
 
 	for _, proxy := range proxies.Proxies {
 		proxy.client = client
+		proxy.created = true
 	}
 
 	return proxies.Proxies, err
