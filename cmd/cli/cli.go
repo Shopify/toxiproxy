@@ -236,7 +236,7 @@ func cliToxiUpdateSubCommand() *cli.Command {
 				Name:        "toxicity",
 				Aliases:     []string{"tox"},
 				Usage:       "toxicity of toxic should be a float between 0 and 1",
-				DefaultText: "1.0",
+				DefaultText: "unchanged",
 			},
 			&cli.StringSliceFlag{
 				Name:    "attribute",
@@ -543,7 +543,8 @@ func parseUpdateToxicParams(c *cli.Context) (*toxiproxy.ToxicOptions, error) {
 		return nil, err
 	}
 
-	result.Toxicity, err = parseToxicity(c, 1.0)
+	// -1 tells the client to leave the current toxicity unchanged.
+	result.Toxicity, err = parseToxicity(c, -1)
 	if err != nil {
 		return nil, err
 	}
