@@ -1,5 +1,7 @@
 # [Unreleased]
 
+- Fix `toxiproxy-cli toxic update` resetting toxicity to 1.0 when `--toxicity` is not given
+
 # [2.13.0] - 2026-10-14
 
 - Reject slicer toxics with `average_size` <= 0 or `size_variation` outside `[0, average_size]`,
