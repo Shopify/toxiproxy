@@ -1,5 +1,7 @@
 # [Unreleased]
 
+- Fix the timeout toxic never closing a connection that keeps sending data
+
 # [2.13.0] - 2026-10-14
 
 - Reject slicer toxics with `average_size` <= 0 or `size_variation` outside `[0, average_size]`,
