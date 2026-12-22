@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
+	"strconv"
 	"sync"
 )
 
@@ -48,6 +50,9 @@ func (collection *ProxyCollection) AddOrReplace(proxy *Proxy, start bool) (*Prox
 	defer collection.Unlock()
 
 	if existing, exists := collection.proxies[proxy.Name]; exists {
+		existing.Lock()
+		defer existing.Unlock()
+
 		differs, err := existing.Differs(proxy)
 		if err != nil {
 			return nil, err
@@ -56,7 +61,22 @@ func (collection *ProxyCollection) AddOrReplace(proxy *Proxy, start bool) (*Prox
 		if !differs {
 			return existing, nil
 		}
-		existing.Stop()
+		// A different port can be bound before taking the old proxy down.
+		// If the bind fails, its listener and active connections stay intact.
+		if start && existing.Enabled {
+			_, oldPort, _ := net.SplitHostPort(existing.Listen)
+			_, newPort, _ := net.SplitHostPort(proxy.Listen)
+			// Differs has validated the address. Normalize service names
+			// and zero-padded ports before comparing with the bound port.
+			port, err := net.LookupPort("tcp", newPort)
+			if err == nil && oldPort != strconv.Itoa(port) {
+				if err := proxy.Start(); err != nil {
+					return nil, err
+				}
+				start = false
+			}
+		}
+		stop(existing)
 	}
 
 	if start {
