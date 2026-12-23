@@ -1,6 +1,7 @@
 package toxiproxy
 
 import (
+	"context"
 	"errors"
 	"net"
 	"sync"
@@ -25,6 +26,7 @@ type Proxy struct {
 	Enabled  bool   `json:"enabled"`
 
 	listener net.Listener
+	dialer   net.Dialer
 	started  chan error
 
 	tomb        tomb.Tomb
@@ -151,12 +153,13 @@ func (proxy *Proxy) Differs(other *Proxy) (bool, error) {
 
 // This channel is to kill the blocking Accept() call below by closing the
 // net.Listener.
-func (proxy *Proxy) freeBlocker(acceptTomb *tomb.Tomb) {
+func (proxy *Proxy) freeBlocker(acceptTomb *tomb.Tomb, cancelDial context.CancelFunc) {
 	<-proxy.tomb.Dying()
 
 	// Notify ln.Accept() that the shutdown was safe
 	acceptTomb.Killf("Shutting down from stop()")
 
+	cancelDial()
 	proxy.close()
 
 	// Wait for the accept loop to finish processing
@@ -177,7 +180,8 @@ func (proxy *Proxy) server() {
 
 	// This channel is to kill the blocking Accept() call below by closing the
 	// net.Listener.
-	go proxy.freeBlocker(acceptTomb)
+	ctx, cancelDial := context.WithCancel(context.Background())
+	go proxy.freeBlocker(acceptTomb, cancelDial)
 
 	for {
 		client, err := proxy.listener.Accept()
@@ -204,8 +208,12 @@ func (proxy *Proxy) server() {
 			Msg("Accepted client")
 
 		// #nosec G704 -- Connecting to operator-configured upstreams is this proxy's purpose.
-		upstream, err := net.Dial("tcp", proxy.Upstream)
+		upstream, err := proxy.dialer.DialContext(ctx, "tcp", proxy.Upstream)
 		if err != nil {
+			if ctx.Err() != nil {
+				client.Close()
+				return
+			}
 			proxy.Logger.
 				Err(err).
 				Str("client", client.RemoteAddr().String()).
