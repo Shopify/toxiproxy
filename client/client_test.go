@@ -1,6 +1,7 @@
 package toxiproxy_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -105,6 +106,41 @@ func TestClient_AuthToken(t *testing.T) {
 
 			if authorization != tc.expected {
 				t.Errorf("got Authorization %q; expected %q", authorization, tc.expected)
+			}
+		})
+	}
+}
+
+func TestClient_NonJSONErrorResponse(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"unknown route", http.StatusNotFound, "404 page not found\n"},
+		{"forbidden user agent", http.StatusForbidden, "User agent not allowed\n"},
+		{"empty body", http.StatusServiceUnavailable, ""},
+		{"gateway page", http.StatusBadGateway, "<html>Bad Gateway</html>"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+
+			_, err := toxiproxy.NewClient(server.URL).Proxies()
+
+			var apiError *toxiproxy.ApiError
+			if !errors.As(err, &apiError) {
+				t.Fatalf("expected *ApiError, got %T: %v", err, err)
+			}
+			if apiError.Status != tc.status {
+				t.Errorf("expected status %d, got %d", tc.status, apiError.Status)
 			}
 		})
 	}
