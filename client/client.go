@@ -265,14 +265,10 @@ func (c *Client) validateResponse(resp *http.Response) error {
 	if resp.StatusCode < 300 && resp.StatusCode >= 200 {
 		return nil
 	}
+	defer resp.Body.Close()
 
 	apiError := new(ApiError)
 	err := json.NewDecoder(resp.Body).Decode(&apiError)
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-
 	if err != nil {
 		apiError.Message = fmt.Sprintf(
 			"Unexpected response code %d",

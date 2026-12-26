@@ -1,5 +1,8 @@
 # [Unreleased]
 
+- Return an `ApiError` with the HTTP status from the Go client when an error response is not
+  JSON, instead of a JSON decoding error
+
 # [2.13.0] - 2026-10-14
 
 - Reject slicer toxics with `average_size` <= 0 or `size_variation` outside `[0, average_size]`,
