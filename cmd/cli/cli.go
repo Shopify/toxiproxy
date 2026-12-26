@@ -108,7 +108,9 @@ func main() {
 
 	isTTY = terminal.IsTerminal(int(os.Stdout.Fd()))
 
-	app.Run(os.Args)
+	if err := app.Run(os.Args); err != nil {
+		os.Exit(1)
+	}
 }
 
 func cliCommands() []*cli.Command {

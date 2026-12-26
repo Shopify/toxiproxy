@@ -1,5 +1,7 @@
 # [Unreleased]
 
+- Exit `toxiproxy-cli` with status 1 instead of 0 on usage errors such as an unknown flag
+
 # [2.13.0] - 2026-10-14
 
 - Reject slicer toxics with `average_size` <= 0 or `size_variation` outside `[0, average_size]`,
