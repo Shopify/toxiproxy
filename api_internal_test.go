@@ -2,6 +2,7 @@ package toxiproxy
 
 import (
 	"bytes"
+	"net"
 	"strings"
 	"testing"
 
@@ -38,5 +39,28 @@ func TestWarnIfUnauthenticatedAndExposed(t *testing.T) {
 				t.Errorf("got warning %t; expected %t (log: %q)", warned, tc.warns, buf.String())
 			}
 		})
+	}
+}
+
+func TestShutdownStopsRunningProxies(t *testing.T) {
+	server := NewServer(NewMetricsContainer(prometheus.NewRegistry()), zerolog.Nop())
+	proxy := NewProxy(server, "shutdown-proxy", "127.0.0.1:0", "127.0.0.1:9999")
+	if err := server.Collection.Add(proxy, true); err != nil {
+		t.Fatal(err)
+	}
+	addr := proxy.Listen
+
+	if err := server.Shutdown(); err != nil {
+		t.Fatalf("Shutdown returned error: %v", err)
+	}
+	defer func() { _ = server.Collection.Clear() }()
+
+	if len(server.Collection.Proxies()) != 0 {
+		t.Fatalf("expected proxies to be cleared on Shutdown, got %d", len(server.Collection.Proxies()))
+	}
+	conn, err := net.Dial("tcp", addr)
+	if err == nil {
+		conn.Close()
+		t.Fatalf("expected proxy listener %s to be closed after Shutdown", addr)
 	}
 }

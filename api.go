@@ -113,19 +113,18 @@ func isLoopbackHost(host string) bool {
 }
 
 func (server *ApiServer) Shutdown() error {
-	if server.http == nil {
-		return nil
+	var err error
+	if server.http != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), wait_timeout)
+		defer cancel()
+		err = server.http.Shutdown(ctx)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), wait_timeout)
-	defer cancel()
-
-	err := server.http.Shutdown(ctx)
-	if err != nil {
-		return err
+	if server.Collection != nil {
+		_ = server.Collection.Clear()
 	}
 
-	return nil
+	return err
 }
 
 func (server *ApiServer) Routes() *mux.Router {
