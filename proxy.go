@@ -90,6 +90,15 @@ func (proxy *Proxy) Update(input *Proxy) error {
 		stop(proxy)
 		proxy.Listen = input.Listen
 		proxy.Upstream = input.Upstream
+		if proxy.apiServer != nil && proxy.apiServer.Logger != nil {
+			l := proxy.apiServer.Logger.
+				With().
+				Str("name", proxy.Name).
+				Str("listen", proxy.Listen).
+				Str("upstream", proxy.Upstream).
+				Logger()
+			proxy.Logger = &l
+		}
 	}
 
 	if input.Enabled != proxy.Enabled {
