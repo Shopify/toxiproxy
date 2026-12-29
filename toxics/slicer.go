@@ -83,10 +83,12 @@ func (t *SlicerToxic) Pipe(stub *ToxicStub) {
 
 				select {
 				case <-stub.Interrupt:
-					_ = stub.WriteOutput(&stream.StreamChunk{
-						Data:      c.Data[chunks[i]:],
-						Timestamp: c.Timestamp,
-					}, 0)
+					if chunks[i] < len(c.Data) {
+						_ = stub.WriteOutput(&stream.StreamChunk{
+							Data:      c.Data[chunks[i]:],
+							Timestamp: c.Timestamp,
+						}, 0)
+					}
 					return
 				case <-time.After(time.Duration(t.Delay) * time.Microsecond):
 				}
