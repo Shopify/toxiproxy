@@ -27,8 +27,10 @@ type ToxicLink struct {
 	toxics    *ToxicCollection
 	input     *stream.ChanWriter
 	output    *stream.ChanReader
-	direction stream.Direction
-	Logger    *zerolog.Logger
+	direction  stream.Direction
+	sourceConn *net.TCPConn
+	destConn   *net.TCPConn
+	Logger     *zerolog.Logger
 
 	// writeDone closes when write stops draining link.output; see ToxicStub.OutputDone.
 	writeDone chan struct{}
@@ -93,6 +95,13 @@ func (link *ToxicLink) Start(
 		link.proxy.Listen,
 		link.proxy.Upstream}
 
+	if tcpConn, ok := source.(*net.TCPConn); ok {
+		link.sourceConn = tcpConn
+	}
+	if tcpConn, ok := dest.(*net.TCPConn); ok {
+		link.destConn = tcpConn
+	}
+
 	go link.read(labels, server, source)
 
 	for i, toxic := range link.toxics.chain[link.direction] {
@@ -100,19 +109,7 @@ func (link *ToxicLink) Start(
 			link.stubs[i].State = stateful.NewState()
 		}
 
-		if _, ok := toxic.Toxic.(*toxics.ResetToxic); ok {
-			if err := source.(*net.TCPConn).SetLinger(0); err != nil {
-				logger.Err(err).
-					Str("toxic", toxic.Type).
-					Msg("source: Unable to setLinger(ms)")
-			}
-
-			if err := dest.(*net.TCPConn).SetLinger(0); err != nil {
-				logger.Err(err).
-					Str("toxic", toxic.Type).
-					Msg("dest: Unable to setLinger(ms)")
-			}
-		}
+		link.setLinger0(toxic)
 
 		go link.stubs[i].Run(toxic)
 	}
@@ -193,6 +190,8 @@ func (link *ToxicLink) AddToxic(toxic *toxics.ToxicWrapper) {
 		if stateful, ok := toxic.Toxic.(toxics.StatefulToxic); ok {
 			link.stubs[i].State = stateful.NewState()
 		}
+
+		link.setLinger0(toxic)
 
 		go link.stubs[i].Run(toxic)
 		go link.stubs[i-1].Run(link.toxics.chain[link.direction][i-1])
@@ -315,4 +314,24 @@ func (link *ToxicLink) drainBufferedInput(
 // Direction returns the direction of the link (upstream or downstream).
 func (link *ToxicLink) Direction() string {
 	return link.direction.String()
+}
+
+func (link *ToxicLink) setLinger0(toxic *toxics.ToxicWrapper) {
+	if _, ok := toxic.Toxic.(*toxics.ResetToxic); !ok {
+		return
+	}
+	if link.sourceConn != nil {
+		if err := link.sourceConn.SetLinger(0); err != nil {
+			link.Logger.Err(err).
+				Str("toxic", toxic.Type).
+				Msg("source: Unable to setLinger(ms)")
+		}
+	}
+	if link.destConn != nil {
+		if err := link.destConn.SetLinger(0); err != nil {
+			link.Logger.Err(err).
+				Str("toxic", toxic.Type).
+				Msg("dest: Unable to setLinger(ms)")
+		}
+	}
 }
