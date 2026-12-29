@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Shopify/toxiproxy/v2/stream"
 	"github.com/Shopify/toxiproxy/v2/toxics"
 )
 
@@ -93,4 +94,43 @@ func resetTCPHelper(t *testing.T, toxicJSON io.Reader) {
 		}
 	}()
 	checkConnectionState(t, proxy.Listen)
+}
+
+func TestResetToxicInterruptDuringTimeout(t *testing.T) {
+	toxic := &toxics.ResetToxic{Timeout: 5000}
+	input := make(chan *stream.StreamChunk, 1)
+	output := make(chan *stream.StreamChunk)
+	stub := toxics.NewToxicStub(input, output)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		toxic.Pipe(stub)
+	}()
+
+	// Trigger the reset_peer timeout wait.
+	input <- &stream.StreamChunk{Data: []byte("trigger")}
+
+	// Give Pipe a moment to enter the timeout wait, then interrupt it.
+	time.Sleep(50 * time.Millisecond)
+
+	start := time.Now()
+	select {
+	case stub.Interrupt <- struct{}{}:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("timed out sending interrupt; ResetToxic is not listening during timeout")
+	}
+
+	select {
+	case <-done:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("ResetToxic.Pipe did not exit promptly after interrupt")
+	}
+
+	if elapsed := time.Since(start); elapsed >= 500*time.Millisecond {
+		t.Fatalf("expected interrupt to return promptly, took %v", elapsed)
+	}
+	if stub.Closed() {
+		t.Fatal("expected stub to remain open when interrupted before timeout")
+	}
 }
