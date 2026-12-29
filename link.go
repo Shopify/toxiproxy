@@ -7,6 +7,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rs/zerolog"
 
 	"github.com/Shopify/toxiproxy/v2/stream"
@@ -120,6 +121,21 @@ func (link *ToxicLink) Start(
 	go link.write(labels, name, server, dest)
 }
 
+// countingWriter increments a Prometheus counter on every write so metrics
+// update while connections remain open and are not lost if a copy fails.
+type countingWriter struct {
+	w       io.Writer
+	counter prometheus.Counter
+}
+
+func (cw countingWriter) Write(p []byte) (int, error) {
+	n, err := cw.w.Write(p)
+	if n > 0 {
+		cw.counter.Add(float64(n))
+	}
+	return n, err
+}
+
 // read copies bytes from a source to the link's input channel.
 func (link *ToxicLink) read(
 	metricLabels []string,
@@ -127,16 +143,19 @@ func (link *ToxicLink) read(
 	source io.Reader,
 ) {
 	logger := link.Logger
-	bytes, err := io.Copy(link.input, source)
+	var dst io.Writer = link.input
+	if server.Metrics.proxyMetricsEnabled() {
+		dst = countingWriter{
+			w:       link.input,
+			counter: server.Metrics.ProxyMetrics.ReceivedBytesTotal.WithLabelValues(metricLabels...),
+		}
+	}
+	bytes, err := io.Copy(dst, source)
 	if err != nil {
 		logger.Warn().
 			Int64("bytes", bytes).
 			Err(err).
 			Msg("Source terminated")
-	}
-	if server.Metrics.proxyMetricsEnabled() {
-		server.Metrics.ProxyMetrics.ReceivedBytesTotal.
-			WithLabelValues(metricLabels...).Add(float64(bytes))
 	}
 	link.input.Close()
 }
@@ -159,15 +178,19 @@ func (link *ToxicLink) write(
 
 	defer close(link.writeDone)
 
-	bytes, err := io.Copy(dest, link.output)
+	var dst io.Writer = dest
+	if server.Metrics.proxyMetricsEnabled() {
+		dst = countingWriter{
+			w:       dest,
+			counter: server.Metrics.ProxyMetrics.SentBytesTotal.WithLabelValues(metricLabels...),
+		}
+	}
+	bytes, err := io.Copy(dst, link.output)
 	if err != nil {
 		logger.Warn().
 			Int64("bytes", bytes).
 			Err(err).
 			Msg("Could not write to destination")
-	} else if server.Metrics.proxyMetricsEnabled() {
-		server.Metrics.ProxyMetrics.SentBytesTotal.
-			WithLabelValues(metricLabels...).Add(float64(bytes))
 	}
 
 	dest.Close()

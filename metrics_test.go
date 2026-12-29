@@ -3,12 +3,14 @@ package toxiproxy
 import (
 	"bufio"
 	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rs/zerolog"
@@ -107,4 +109,49 @@ func prometheusOutput(t *testing.T, apiServer *ApiServer, prefix string) []strin
 		}
 	}
 	return selected
+}
+
+func TestProxyMetricsUpdatedWhileConnectionIsOpen(t *testing.T) {
+	srv := NewServer(NewMetricsContainer(prometheus.NewRegistry()), zerolog.Nop())
+	srv.Metrics.ProxyMetrics = collectors.NewProxyMetricCollectors()
+	proxy := NewProxy(srv, "live_metrics", "localhost:0", "upstream")
+
+	srcR, srcW := io.Pipe()
+	dstR, dstW := io.Pipe()
+	defer srcW.Close()
+	defer dstR.Close()
+
+	proxy.Toxics.StartLink(srv, "live_link", srcR, dstW, stream.Upstream)
+
+	// Send 5 bytes and read them out while keeping the link open.
+	if _, err := srcW.Write([]byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 5)
+	if _, err := io.ReadFull(dstR, buf); err != nil {
+		t.Fatal(err)
+	}
+
+	// Give the goroutines a moment to record metrics.
+	time.Sleep(20 * time.Millisecond)
+
+	actual := prometheusOutput(t, srv, "toxiproxy_proxy")
+	expected := []string{
+		`toxiproxy_proxy_received_bytes_total{` +
+			`direction="upstream",listener="localhost:0",` +
+			`proxy="live_metrics",upstream="upstream"` +
+			`} 5`,
+		`toxiproxy_proxy_sent_bytes_total{` +
+			`direction="upstream",listener="localhost:0",` +
+			`proxy="live_metrics",upstream="upstream"` +
+			`} 5`,
+	}
+
+	if !reflect.DeepEqual(actual, expected) {
+		t.Fatalf(
+			"\nexpected:\n  [%v]\ngot:\n  [%v]",
+			strings.Join(expected, "\n  "),
+			strings.Join(actual, "\n  "),
+		)
+	}
 }
