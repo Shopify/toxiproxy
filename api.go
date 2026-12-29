@@ -350,7 +350,8 @@ func (server *ApiServer) ProxyUpdate(response http.ResponseWriter, request *http
 	}
 
 	// Default fields are the same as existing proxy
-	input := Proxy{Listen: proxy.Listen, Upstream: proxy.Upstream, Enabled: proxy.Enabled}
+	snap := proxy.snapshot()
+	input := Proxy{Listen: snap.Listen, Upstream: snap.Upstream, Enabled: snap.Enabled}
 	err = json.NewDecoder(request.Body).Decode(&input)
 	if server.apiError(response, joinError(err, ErrBadRequestBody)) {
 		return
@@ -583,13 +584,32 @@ func (server *ApiServer) apiError(resp http.ResponseWriter, err error) bool {
 	return true
 }
 
+type proxySnapshot struct {
+	Name     string `json:"name"`
+	Listen   string `json:"listen"`
+	Upstream string `json:"upstream"`
+	Enabled  bool   `json:"enabled"`
+}
+
+func (proxy *Proxy) snapshot() proxySnapshot {
+	proxy.Lock()
+	defer proxy.Unlock()
+
+	return proxySnapshot{
+		Name:     proxy.Name,
+		Listen:   proxy.Listen,
+		Upstream: proxy.Upstream,
+		Enabled:  proxy.Enabled,
+	}
+}
+
 type proxyToxics struct {
-	*Proxy
+	proxySnapshot
 	Toxics []toxics.Toxic `json:"toxics"`
 }
 
 func proxyWithToxics(proxy *Proxy) (result proxyToxics) {
-	result.Proxy = proxy
+	result.proxySnapshot = proxy.snapshot()
 	result.Toxics = proxy.Toxics.GetToxicArray()
 	return
 }
