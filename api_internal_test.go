@@ -2,7 +2,10 @@ package toxiproxy
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -39,4 +42,45 @@ func TestWarnIfUnauthenticatedAndExposed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProxyHandlersConcurrentAccess(t *testing.T) {
+	server := NewServer(NewMetricsContainer(prometheus.NewRegistry()), zerolog.Nop())
+	proxy := NewProxy(server, "race-proxy", "127.0.0.1:0", "127.0.0.1:9999")
+	if err := server.Collection.Add(proxy, true); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Collection.Clear() }()
+
+	ts := httptest.NewServer(server.Routes())
+	defer ts.Close()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for j := 0; j < 25; j++ {
+				var req *http.Request
+				if j%2 == 0 {
+					body := `{"enabled":false}`
+					if (id+j)%4 == 0 {
+						body = `{"enabled":true,"listen":"127.0.0.1:0"}`
+					}
+					req, _ = http.NewRequest(
+						http.MethodPatch,
+						ts.URL+"/proxies/race-proxy",
+						strings.NewReader(body),
+					)
+				} else {
+					req, _ = http.NewRequest(http.MethodGet, ts.URL+"/proxies/race-proxy", nil)
+				}
+				resp, err := http.DefaultClient.Do(req)
+				if err == nil {
+					resp.Body.Close()
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
 }
