@@ -74,6 +74,45 @@ func TestPacketLossToxicPipeDrains(t *testing.T) {
 	}
 }
 
+func TestPacketLossToxicInterruptFlushesSurvivingChunk(t *testing.T) {
+	toxic := &toxics.PacketLossToxic{LossRate: 0.0}
+
+	input := make(chan *stream.StreamChunk, 1)
+	output := make(chan *stream.StreamChunk) // unbuffered so send blocks until read
+	stub := toxics.NewToxicStub(input, output)
+	stub.State = toxic.NewState()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		toxic.Pipe(stub)
+	}()
+
+	payload := []byte("surviving-chunk")
+	input <- &stream.StreamChunk{Data: payload}
+
+	// Let Pipe pull the chunk and block on stub.Output <- chunk.
+	time.Sleep(50 * time.Millisecond)
+
+	// Interrupt while blocked on sending the surviving chunk.
+	stub.Interrupt <- struct{}{}
+
+	select {
+	case c := <-output:
+		if string(c.Data) != string(payload) {
+			t.Fatalf("got %q; want %q", c.Data, payload)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("surviving chunk was dropped when interrupted during output send")
+	}
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Pipe did not exit after flushing chunk")
+	}
+}
+
 // runPipeTest sends n chunks and asserts exactly expectDropped were dropped.
 func runPipeTest(t *testing.T, toxic *toxics.PacketLossToxic, n int, expectDropped int) {
 	t.Helper()

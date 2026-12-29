@@ -1,6 +1,9 @@
 package toxics
 
-import "math/rand"
+import (
+	"math/rand"
+	"time"
+)
 
 // PacketLossToxicState holds per-connection mutable state so that the
 // main toxic struct (shared across connections) stays read-only.
@@ -74,6 +77,7 @@ func (t *PacketLossToxic) Pipe(stub *ToxicStub) {
 				// The next stage is gone (e.g. reset_peer closed itself); keep
 				// draining Input so earlier toxics don't block on us.
 			case <-stub.Interrupt:
+				_ = stub.WriteOutput(chunk, 5*time.Second)
 				return
 			}
 		}
