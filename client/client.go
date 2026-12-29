@@ -42,6 +42,15 @@ func NewClient(endpoint string) *Client {
 	}
 }
 
+// WithHTTPClient overrides the HTTP client used for API requests (for example,
+// to configure custom timeouts, TLS settings, or transports). Passing nil is a no-op.
+func (client *Client) WithHTTPClient(httpClient *http.Client) *Client {
+	if httpClient != nil {
+		client.http = httpClient
+	}
+	return client
+}
+
 // Version returns a Toxiproxy running version.
 func (client *Client) Version() ([]byte, error) {
 	return client.get("/version")
