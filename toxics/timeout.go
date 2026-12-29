@@ -1,6 +1,9 @@
 package toxics
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // The TimeoutToxic stops any data from flowing through,
 // and will close the connection after a timeout.
@@ -8,6 +11,13 @@ import "time"
 type TimeoutToxic struct {
 	// Times in milliseconds
 	Timeout int64 `json:"timeout"`
+}
+
+func (t *TimeoutToxic) Validate() error {
+	if t.Timeout < 0 {
+		return errors.New("timeout must be non-negative")
+	}
+	return nil
 }
 
 func (t *TimeoutToxic) Pipe(stub *ToxicStub) {

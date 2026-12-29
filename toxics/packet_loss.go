@@ -1,6 +1,10 @@
 package toxics
 
-import "math/rand"
+import (
+	"errors"
+	"math"
+	"math/rand"
+)
 
 // PacketLossToxicState holds per-connection mutable state so that the
 // main toxic struct (shared across connections) stays read-only.
@@ -24,6 +28,16 @@ type PacketLossToxic struct {
 	// when the current one was dropped, modeling burst packet loss (Gilbert-
 	// Elliott model simplified). Range [0.0, 1.0]. Default 0.0.
 	Correlation float64 `json:"correlation"`
+}
+
+func (t *PacketLossToxic) Validate() error {
+	if math.IsNaN(t.LossRate) || t.LossRate < 0.0 || t.LossRate > 1.0 {
+		return errors.New("loss_rate must be between 0 and 1")
+	}
+	if math.IsNaN(t.Correlation) || t.Correlation < 0.0 || t.Correlation > 1.0 {
+		return errors.New("correlation must be between 0 and 1")
+	}
+	return nil
 }
 
 // NewState satisfies the StatefulToxic interface. toxiproxy calls this once

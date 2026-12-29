@@ -60,6 +60,9 @@ func (t *SlicerToxic) Validate() error {
 	if t.SizeVariation < 0 || t.SizeVariation > t.AverageSize {
 		return errors.New("size_variation must be at least 0 and at most average_size")
 	}
+	if t.Delay < 0 {
+		return errors.New("delay must be non-negative")
+	}
 	return nil
 }
 

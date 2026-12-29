@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"sync"
 
@@ -128,6 +129,11 @@ func (c *ToxicCollection) AddToxicJson(data io.Reader) (*toxics.ToxicWrapper, er
 		return nil, joinError(err, ErrBadRequestBody)
 	}
 
+	err = validateToxicity(wrapper.Toxicity)
+	if err != nil {
+		return nil, err
+	}
+
 	err = validateToxic(wrapper.Toxic)
 	if err != nil {
 		return nil, err
@@ -160,6 +166,11 @@ func (c *ToxicCollection) UpdateToxicJson(
 		err = json.NewDecoder(data).Decode(attrs)
 		if err != nil {
 			return nil, joinError(err, ErrBadRequestBody)
+		}
+
+		err = validateToxicity(attrs.Toxicity)
+		if err != nil {
+			return nil, err
 		}
 
 		err = validateToxic(updated)
@@ -239,6 +250,13 @@ func copyToxic(toxic toxics.Toxic) (toxics.Toxic, error) {
 		return nil, err
 	}
 	return copied, nil
+}
+
+func validateToxicity(toxicity float32) error {
+	if math.IsNaN(float64(toxicity)) || toxicity < 0 || toxicity > 1 {
+		return joinError(fmt.Errorf("toxicity must be between 0 and 1"), ErrBadRequestBody)
+	}
+	return nil
 }
 
 func validateToxic(toxic toxics.Toxic) error {
