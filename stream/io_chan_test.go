@@ -221,3 +221,44 @@ func TestStream_ReadInterrupt(t *testing.T) {
 		t.Fatal("Got wrong message from stream", string(readMsg))
 	}
 }
+
+func TestReadDoesNotDropBufferedBytesWhenBufferShrinks(t *testing.T) {
+	c := make(chan *StreamChunk, 2)
+	writer := NewChanWriter(c)
+	reader := NewChanReader(c)
+
+	if _, err := writer.Write([]byte("0123456789abcdefghij")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Write([]byte("KLMNOP")); err != nil {
+		t.Fatal(err)
+	}
+	writer.Close()
+
+	var got []byte
+	buf := make([]byte, 10)
+	n, err := reader.Read(buf)
+	if err != nil {
+		t.Fatalf("first Read failed: %v", err)
+	}
+	got = append(got, buf[:n]...)
+
+	// Smaller buffer leaves 4 bytes in c.buffer while len(small) > len(c.buffer).
+	small := make([]byte, 6)
+	n, err = reader.Read(small)
+	if err != nil {
+		t.Fatalf("second Read failed: %v", err)
+	}
+	got = append(got, small[:n]...)
+
+	rest, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("ReadAll failed: %v", err)
+	}
+	got = append(got, rest...)
+
+	want := []byte("0123456789abcdefghijKLMNOP")
+	if !bytes.Equal(got, want) {
+		t.Fatalf("got %q; want %q", got, want)
+	}
+}
