@@ -260,6 +260,10 @@ func (server *ApiServer) ProxyCreate(response http.ResponseWriter, request *http
 		server.apiError(response, joinError(fmt.Errorf("upstream"), ErrMissingField))
 		return
 	}
+	if _, err := net.ResolveTCPAddr("tcp", input.Listen); err != nil {
+		server.apiError(response, joinError(err, ErrInvalidAddress))
+		return
+	}
 
 	proxy := NewProxy(server, input.Name, input.Listen, input.Upstream)
 
@@ -353,6 +357,10 @@ func (server *ApiServer) ProxyUpdate(response http.ResponseWriter, request *http
 	input := Proxy{Listen: proxy.Listen, Upstream: proxy.Upstream, Enabled: proxy.Enabled}
 	err = json.NewDecoder(request.Body).Decode(&input)
 	if server.apiError(response, joinError(err, ErrBadRequestBody)) {
+		return
+	}
+	if _, err := net.ResolveTCPAddr("tcp", input.Listen); err != nil {
+		server.apiError(response, joinError(err, ErrInvalidAddress))
 		return
 	}
 
@@ -551,6 +559,7 @@ var (
 	ErrUnauthorized       = newError("missing or invalid auth token", http.StatusUnauthorized)
 	ErrBadRequestBody     = newError("bad request body", http.StatusBadRequest)
 	ErrMissingField       = newError("missing required field", http.StatusBadRequest)
+	ErrInvalidAddress     = newError("invalid listen address", http.StatusBadRequest)
 	ErrProxyNotFound      = newError("proxy not found", http.StatusNotFound)
 	ErrProxyAlreadyExists = newError("proxy already exists", http.StatusConflict)
 	ErrInvalidStream      = newError(

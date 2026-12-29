@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"sync"
 )
 
@@ -102,6 +103,9 @@ func (collection *ProxyCollection) PopulateJson(
 	proxies := make([]*Proxy, 0, len(input))
 
 	for i := range input {
+		if _, err := net.ResolveTCPAddr("tcp", input[i].Listen); err != nil {
+			return proxies, joinError(err, ErrInvalidAddress)
+		}
 		proxy := NewProxy(server, input[i].Name, input[i].Listen, input[i].Upstream)
 		addedOrReplaced, err := collection.AddOrReplace(proxy, *input[i].Enabled)
 		if err != nil {
