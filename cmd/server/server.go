@@ -54,7 +54,7 @@ func parseArguments() cliArguments {
 func main() {
 	err := run()
 	if err != nil {
-		fmt.Printf("error: %v", err)
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
 	os.Exit(0)
