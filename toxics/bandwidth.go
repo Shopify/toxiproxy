@@ -42,13 +42,17 @@ func (t *BandwidthToxic) Pipe(stub *ToxicStub) {
 			// Guard on t.Rate > 0: a non-positive rate disables throttling (see above), and
 			// t.Rate*100 would otherwise be a zero split size (infinite loop emitting empty
 			// chunks) or a negative slice bound (panic).
+			outputClosed := false
 			for t.Rate > 0 && int64(len(p.Data)) > t.Rate*100 {
 				select {
 				case <-time.After(100 * time.Millisecond):
-					_ = stub.WriteOutput(&stream.StreamChunk{
+					if err := stub.WriteOutput(&stream.StreamChunk{
 						Data:      p.Data[:t.Rate*100],
 						Timestamp: p.Timestamp,
-					}, 0)
+					}, 0); err != nil {
+						outputClosed = true
+						break
+					}
 					p.Data = p.Data[t.Rate*100:]
 					sleep -= 100 * time.Millisecond
 				case <-stub.Interrupt:
@@ -60,6 +64,13 @@ func (t *BandwidthToxic) Pipe(stub *ToxicStub) {
 					}
 					return
 				}
+				if outputClosed {
+					break
+				}
+			}
+			if outputClosed {
+				sleep = 0
+				continue
 			}
 			start := time.Now()
 			select {
