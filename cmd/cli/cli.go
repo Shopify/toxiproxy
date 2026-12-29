@@ -508,7 +508,7 @@ func updateToxic(c *cli.Context, t *toxiproxy.Client) error {
 }
 
 func removeToxic(c *cli.Context, t *toxiproxy.Client) error {
-	toxicParams, err := parseToxicCommonParams(c)
+	toxicParams, err := parseRemoveToxicParams(c)
 	if err != nil {
 		return err
 	}
@@ -542,14 +542,33 @@ func parseUpdateToxicParams(c *cli.Context) (*toxiproxy.ToxicOptions, error) {
 	if err != nil {
 		return nil, err
 	}
+	if result.ToxicName == "" {
+		cli.ShowSubcommandHelp(c)
+		return nil, errorf("Required argument 'toxicName' was empty.\n")
+	}
 
 	result.Toxicity, err = parseToxicity(c, 1.0)
 	if err != nil {
 		return nil, err
 	}
 
-	result.Attributes = parseAttributes(c, "attribute")
+	result.Attributes, err = parseAttributes(c, "attribute")
+	if err != nil {
+		return nil, err
+	}
 
+	return result, nil
+}
+
+func parseRemoveToxicParams(c *cli.Context) (*toxiproxy.ToxicOptions, error) {
+	result, err := parseToxicCommonParams(c)
+	if err != nil {
+		return nil, err
+	}
+	if result.ToxicName == "" {
+		cli.ShowSubcommandHelp(c)
+		return nil, errorf("Required argument 'toxicName' was empty.\n")
+	}
 	return result, nil
 }
 
@@ -581,19 +600,25 @@ func parseAddToxicParams(c *cli.Context) (*toxiproxy.ToxicOptions, error) {
 		return nil, err
 	}
 
-	result.Attributes = parseAttributes(c, "attribute")
+	result.Attributes, err = parseAttributes(c, "attribute")
+	if err != nil {
+		return nil, err
+	}
 
 	return result, nil
 }
 
-func parseAttributes(c *cli.Context, name string) toxiproxy.Attributes {
+func parseAttributes(c *cli.Context, name string) (toxiproxy.Attributes, error) {
+	return parseAttributeSlice(c.StringSlice(name))
+}
+
+func parseAttributeSlice(args []string) (toxiproxy.Attributes, error) {
 	parsed := map[string]interface{}{}
-	args := c.StringSlice(name)
 
 	for _, raw := range args {
 		kv := strings.SplitN(raw, "=", 2)
-		if len(kv) < 2 {
-			continue
+		if len(kv) < 2 || kv[0] == "" {
+			return nil, errorf("Invalid attribute %q: expected key=value format.\n", raw)
 		}
 		if float, err := strconv.ParseFloat(kv[1], 64); err == nil {
 			parsed[kv[0]] = float
@@ -601,7 +626,7 @@ func parseAttributes(c *cli.Context, name string) toxiproxy.Attributes {
 			parsed[kv[0]] = kv[1]
 		}
 	}
-	return parsed
+	return parsed, nil
 }
 
 func colorEnabled(enabled bool) string {
