@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Shopify/toxiproxy/v2"
+	"github.com/Shopify/toxiproxy/v2/stream"
 	"github.com/Shopify/toxiproxy/v2/testhelper"
 	"github.com/Shopify/toxiproxy/v2/toxics"
 )
@@ -268,5 +270,39 @@ func TestLatencyToxicBandwidth(t *testing.T) {
 	err = client.Close()
 	if err != nil {
 		t.Error("Failed to close TCP connection", err)
+	}
+}
+
+func TestLatencyToxicLargeJitterDoesNotOverflow(t *testing.T) {
+	toxic := &toxics.LatencyToxic{Latency: 0, Jitter: math.MaxInt64/2 + 1}
+	input := make(chan *stream.StreamChunk, 1)
+	output := make(chan *stream.StreamChunk, 1)
+	stub := toxics.NewToxicStub(input, output)
+
+	input <- &stream.StreamChunk{Data: []byte("hello"), Timestamp: time.Now()}
+	close(input)
+
+	done := make(chan struct{})
+	panicked := make(chan interface{}, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				panicked <- r
+			}
+			close(done)
+		}()
+		toxic.Pipe(stub)
+	}()
+
+	select {
+	case p := <-panicked:
+		t.Fatalf("LatencyToxic.Pipe panicked on large jitter: %v", p)
+	case <-time.After(100 * time.Millisecond):
+		// Pipe didn't panic; interrupt it cleanly so test exits immediately
+		// regardless of the randomly chosen huge delay.
+		select {
+		case stub.Interrupt <- struct{}{}:
+		case <-done:
+		}
 	}
 }

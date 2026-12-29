@@ -1,6 +1,7 @@
 package toxics
 
 import (
+	"math"
 	"math/rand"
 	"time"
 )
@@ -21,6 +22,9 @@ func (t *LatencyToxic) delay() time.Duration {
 	delay := t.Latency
 	jitter := t.Jitter
 	if jitter > 0 {
+		if jitter > math.MaxInt64/2 {
+			jitter = math.MaxInt64 / 2
+		}
 		// #nosec G404 -- was ignored before too
 		delay += rand.Int63n(jitter*2) - jitter
 	}

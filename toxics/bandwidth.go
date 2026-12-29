@@ -2,6 +2,7 @@ package toxics
 
 import (
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -39,10 +40,10 @@ func (t *BandwidthToxic) Pipe(stub *ToxicStub) {
 				sleep += time.Duration(len(p.Data)) * time.Millisecond / time.Duration(t.Rate)
 			}
 			// If the rate is low enough, split the packet up and send in 100 millisecond intervals.
-			// Guard on t.Rate > 0: a non-positive rate disables throttling (see above), and
-			// t.Rate*100 would otherwise be a zero split size (infinite loop emitting empty
-			// chunks) or a negative slice bound (panic).
-			for t.Rate > 0 && int64(len(p.Data)) > t.Rate*100 {
+			// Guard on t.Rate > 0 and t.Rate <= math.MaxInt64/100 to avoid
+			// infinite empty chunks (rate == 0), negative slice bounds (rate < 0),
+			// or int64 overflow in t.Rate*100.
+			for t.Rate > 0 && t.Rate <= math.MaxInt64/100 && int64(len(p.Data)) > t.Rate*100 {
 				select {
 				case <-time.After(100 * time.Millisecond):
 					_ = stub.WriteOutput(&stream.StreamChunk{

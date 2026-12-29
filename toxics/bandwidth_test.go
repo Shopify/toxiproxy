@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"strings"
 	"testing"
@@ -144,5 +145,38 @@ func TestBandwidthToxicNonPositiveRate(t *testing.T) {
 			case <-time.After(time.Second):
 			}
 		})
+	}
+}
+
+func TestBandwidthToxicLargeRateDoesNotOverflow(t *testing.T) {
+	toxic := &toxics.BandwidthToxic{Rate: math.MaxInt64/100 + 1}
+
+	input := make(chan *stream.StreamChunk)
+	output := make(chan *stream.StreamChunk, 10)
+	stub := toxics.NewToxicStub(input, output)
+
+	payload := []byte("hello world")
+	panicked := make(chan interface{}, 1)
+	go func() {
+		defer func() { panicked <- recover() }()
+		toxic.Pipe(stub)
+	}()
+
+	go func() { input <- &stream.StreamChunk{Data: payload} }()
+
+	select {
+	case chunk := <-output:
+		if !bytes.Equal(chunk.Data, payload) {
+			t.Fatalf("expected %q, got %q", payload, chunk.Data)
+		}
+	case p := <-panicked:
+		t.Fatalf("BandwidthToxic.Pipe panicked on large rate: %v", p)
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for chunk")
+	}
+
+	select {
+	case stub.Interrupt <- struct{}{}:
+	case <-time.After(time.Second):
 	}
 }
