@@ -2,8 +2,10 @@ package toxiproxy
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rs/zerolog"
 	tomb "gopkg.in/tomb.v1"
@@ -29,6 +31,7 @@ type Proxy struct {
 
 	tomb        tomb.Tomb
 	connections ConnectionList
+	nextConnID  atomic.Uint64
 	Toxics      *ToxicCollection `json:"-"`
 	apiServer   *ApiServer
 	Logger      *zerolog.Logger
@@ -214,7 +217,7 @@ func (proxy *Proxy) server() {
 			continue
 		}
 
-		name := client.RemoteAddr().String()
+		name := proxy.nextConnectionName(client.RemoteAddr().String())
 		proxy.connections.Lock()
 		proxy.connections.list[name+"upstream"] = upstream
 		proxy.connections.list[name+"downstream"] = client
@@ -222,6 +225,10 @@ func (proxy *Proxy) server() {
 		proxy.Toxics.StartLink(proxy.apiServer, name+"upstream", client, upstream, stream.Upstream)
 		proxy.Toxics.StartLink(proxy.apiServer, name+"downstream", upstream, client, stream.Downstream)
 	}
+}
+
+func (proxy *Proxy) nextConnectionName(remoteAddr string) string {
+	return fmt.Sprintf("%s#%d", remoteAddr, proxy.nextConnID.Add(1))
 }
 
 func (proxy *Proxy) RemoveConnection(name string) {
