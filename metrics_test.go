@@ -108,3 +108,12 @@ func prometheusOutput(t *testing.T, apiServer *ApiServer, prefix string) []strin
 	}
 	return selected
 }
+
+func TestRoutesCalledMultipleTimesWithMetricsEnabled(t *testing.T) {
+	srv := NewServer(NewMetricsContainer(prometheus.NewRegistry()), zerolog.Nop())
+	srv.Metrics.ProxyMetrics = collectors.NewProxyMetricCollectors()
+	srv.Metrics.RuntimeMetrics = collectors.NewRuntimeMetricCollectors()
+
+	_ = srv.Routes()
+	_ = srv.Routes()
+}

@@ -2,6 +2,7 @@ package toxiproxy
 
 import (
 	"net/http"
+	"sync"
 
 	"github.com/Shopify/toxiproxy/v2/collectors"
 	"github.com/prometheus/client_golang/prometheus"
@@ -22,7 +23,9 @@ type metricsContainer struct {
 	RuntimeMetrics *collectors.RuntimeMetricCollectors
 	ProxyMetrics   *collectors.ProxyMetricCollectors
 
-	registry *prometheus.Registry
+	registry    *prometheus.Registry
+	runtimeOnce sync.Once
+	proxyOnce   sync.Once
 }
 
 func (m *metricsContainer) runtimeMetricsEnabled() bool {
@@ -42,10 +45,14 @@ func (m *metricsContainer) anyMetricsEnabled() bool {
 // via a global prometheus registry.
 func (m *metricsContainer) handler() http.Handler {
 	if m.runtimeMetricsEnabled() {
-		m.registry.MustRegister(m.RuntimeMetrics.Collectors()...)
+		m.runtimeOnce.Do(func() {
+			m.registry.MustRegister(m.RuntimeMetrics.Collectors()...)
+		})
 	}
 	if m.proxyMetricsEnabled() {
-		m.registry.MustRegister(m.ProxyMetrics.Collectors()...)
+		m.proxyOnce.Do(func() {
+			m.registry.MustRegister(m.ProxyMetrics.Collectors()...)
+		})
 	}
 	return promhttp.HandlerFor(
 		m.registry, promhttp.HandlerOpts{Registry: m.registry})
