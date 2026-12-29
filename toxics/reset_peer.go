@@ -26,8 +26,13 @@ func (t *ResetToxic) Pipe(stub *ToxicStub) {
 		case <-stub.Interrupt:
 			return
 		case <-stub.Input:
-			<-time.After(timeout)
-			stub.Close()
+			timer := time.NewTimer(timeout)
+			select {
+			case <-timer.C:
+				stub.Close()
+			case <-stub.Interrupt:
+				timer.Stop()
+			}
 			return
 		}
 	}
