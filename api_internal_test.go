@@ -2,6 +2,9 @@ package toxiproxy
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -38,5 +41,44 @@ func TestWarnIfUnauthenticatedAndExposed(t *testing.T) {
 				t.Errorf("got warning %t; expected %t (log: %q)", warned, tc.warns, buf.String())
 			}
 		})
+	}
+}
+
+func TestMaxBodyMiddlewareRejectsOversizedPayload(t *testing.T) {
+	server := NewServer(NewMetricsContainer(prometheus.NewRegistry()), zerolog.Nop())
+	router := server.Routes()
+
+	oversized := `{"name":"` + strings.Repeat("a", maxRequestBodySize+1024) + `","upstream":"127.0.0.1:1"}`
+	req := httptest.NewRequest(http.MethodPost, "/proxies", strings.NewReader(oversized))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected status 400 for oversized request body, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "http: request body too large") {
+		t.Fatalf("expected body-too-large error message, got %q", rec.Body.String())
+	}
+}
+
+func TestVersionEndpointValidJSON(t *testing.T) {
+	server := NewServer(NewMetricsContainer(prometheus.NewRegistry()), zerolog.Nop())
+	router := server.Routes()
+
+	req := httptest.NewRequest(http.MethodGet, "/version", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", rec.Code)
+	}
+	var payload struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("invalid JSON from /version: %v (%q)", err, rec.Body.String())
+	}
+	if payload.Version != Version {
+		t.Fatalf("got version %q; want %q", payload.Version, Version)
 	}
 }
