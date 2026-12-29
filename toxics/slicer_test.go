@@ -167,3 +167,35 @@ func TestSlicerToxicValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestSlicerToxicInterruptAfterLastSliceNoEmptyChunk(t *testing.T) {
+	slicer := &toxics.SlicerToxic{AverageSize: 100, SizeVariation: 0, Delay: 5_000_000}
+	input := make(chan *stream.StreamChunk, 1)
+	output := make(chan *stream.StreamChunk, 4)
+	stub := toxics.NewToxicStub(input, output)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		slicer.Pipe(stub)
+	}()
+
+	payload := []byte("hello")
+	input <- &stream.StreamChunk{Data: payload}
+
+	// Read the single slice emitted for the entire payload.
+	got := <-output
+	if !bytes.Equal(got.Data, payload) {
+		t.Fatalf("got %q; want %q", got.Data, payload)
+	}
+
+	// Interrupt while sleeping after the last slice.
+	stub.Interrupt <- struct{}{}
+	<-done
+
+	select {
+	case extra := <-output:
+		t.Fatalf("expected no trailing chunk after interrupt, got %d-byte chunk (%q)", len(extra.Data), extra.Data)
+	default:
+	}
+}
