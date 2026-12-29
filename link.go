@@ -101,16 +101,20 @@ func (link *ToxicLink) Start(
 		}
 
 		if _, ok := toxic.Toxic.(*toxics.ResetToxic); ok {
-			if err := source.(*net.TCPConn).SetLinger(0); err != nil {
-				logger.Err(err).
-					Str("toxic", toxic.Type).
-					Msg("source: Unable to setLinger(ms)")
+			if tcpConn, ok := source.(*net.TCPConn); ok {
+				if err := tcpConn.SetLinger(0); err != nil {
+					logger.Err(err).
+						Str("toxic", toxic.Type).
+						Msg("source: Unable to setLinger(ms)")
+				}
 			}
 
-			if err := dest.(*net.TCPConn).SetLinger(0); err != nil {
-				logger.Err(err).
-					Str("toxic", toxic.Type).
-					Msg("dest: Unable to setLinger(ms)")
+			if tcpConn, ok := dest.(*net.TCPConn); ok {
+				if err := tcpConn.SetLinger(0); err != nil {
+					logger.Err(err).
+						Str("toxic", toxic.Type).
+						Msg("dest: Unable to setLinger(ms)")
+				}
 			}
 		}
 

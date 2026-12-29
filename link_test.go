@@ -499,3 +499,31 @@ func writeUntilStopped(link *ToxicLink) (stop func()) {
 	}()
 	return func() { close(done) }
 }
+
+func TestStartLinkWithResetToxicAndNonTCPConnDoesNotPanic(t *testing.T) {
+	server := NewServer(&metricsContainer{}, zerolog.Nop())
+	proxy := NewProxy(server, "test-non-tcp", "localhost:0", "localhost:0")
+	proxy.Toxics.chainAddToxic(&toxics.ToxicWrapper{
+		Toxic:     &toxics.ResetToxic{Timeout: 0},
+		Type:      "reset_peer",
+		Direction: stream.Downstream,
+		Toxicity:  1,
+	})
+
+	srcR, srcW := io.Pipe()
+	dstR, dstW := io.Pipe()
+	defer srcW.Close()
+	defer dstR.Close()
+
+	link := NewToxicLink(proxy, proxy.Toxics, stream.Downstream, zerolog.Nop())
+	link.Start(server, "test-non-tcp", srcR, dstW)
+
+	// Trigger reset_peer and wait for writeDone to close cleanly.
+	_, _ = srcW.Write([]byte("hello"))
+	srcW.Close()
+	select {
+	case <-link.writeDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for link write goroutine to exit")
+	}
+}
