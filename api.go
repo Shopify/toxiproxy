@@ -54,9 +54,19 @@ type ApiServer struct {
 }
 
 const (
-	wait_timeout = 30 * time.Second
-	read_timeout = 15 * time.Second
+	wait_timeout       = 30 * time.Second
+	read_timeout       = 15 * time.Second
+	maxRequestBodySize = 1 << 20 // 1 MiB
 )
+
+func maxBodyMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 func NewServer(m *metricsContainer, logger zerolog.Logger) *ApiServer {
 	return &ApiServer{
@@ -150,6 +160,7 @@ func (server *ApiServer) Routes() *mux.Router {
 	if server.AuthToken != "" {
 		r.Use(server.authMiddleware)
 	}
+	r.Use(maxBodyMiddleware)
 	r.Use(timeoutMiddleware)
 
 	r.HandleFunc("/reset", server.ResetState).Methods("POST").
@@ -519,9 +530,17 @@ func (server *ApiServer) ToxicDelete(response http.ResponseWriter, request *http
 func (server *ApiServer) Version(response http.ResponseWriter, request *http.Request) {
 	log := zerolog.Ctx(request.Context())
 
+	data, err := json.Marshal(struct {
+		Version string `json:"version"`
+	}{
+		Version: Version,
+	})
+	if server.apiError(response, err) {
+		return
+	}
+
 	response.Header().Set("Content-Type", "application/json;charset=utf-8")
-	version := fmt.Sprintf("{\"version\": \"%s\"}\n", Version)
-	_, err := response.Write([]byte(version))
+	_, err = response.Write(append(data, '\n'))
 	if err != nil {
 		log.Warn().Err(err).Msg("Version: Failed to write response to client")
 	}
