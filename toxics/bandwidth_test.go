@@ -146,3 +146,30 @@ func TestBandwidthToxicNonPositiveRate(t *testing.T) {
 		})
 	}
 }
+
+func TestBandwidthToxicSplitLoopStopsWhenOutputDone(t *testing.T) {
+	toxic := &toxics.BandwidthToxic{Rate: 1} // 100 bytes per 100ms slice
+
+	input := make(chan *stream.StreamChunk, 1)
+	output := make(chan *stream.StreamChunk)
+	stub := toxics.NewToxicStub(input, output)
+	outputDone := make(chan struct{})
+	close(outputDone)
+	stub.OutputDone = outputDone
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		toxic.Pipe(stub)
+	}()
+
+	// 20 slices at 100ms each would take ~2s if the split loop ignores WriteOutput errors.
+	input <- &stream.StreamChunk{Data: make([]byte, 2000)}
+	close(input)
+
+	select {
+	case <-done:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("BandwidthToxic kept sleeping in split loop after OutputDone closed")
+	}
+}
