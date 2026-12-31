@@ -147,7 +147,7 @@ func (client *Client) Populate(config []Proxy) ([]*Proxy, error) {
 func (client *Client) AddToxic(options *ToxicOptions) (*Toxic, error) {
 	proxy, err := client.Proxy(options.ProxyName)
 	if err != nil {
-		return nil, fmt.Errorf("failed to retrieve proxy with name `%s`: %v", options.ProxyName, err)
+		return nil, fmt.Errorf("failed to retrieve proxy with name `%s`: %w", options.ProxyName, err)
 	}
 
 	toxic, err := proxy.AddToxic(
@@ -159,7 +159,7 @@ func (client *Client) AddToxic(options *ToxicOptions) (*Toxic, error) {
 	)
 
 	if err != nil {
-		return nil, fmt.Errorf("failed to add toxic to proxy %s: %v", options.ProxyName, err)
+		return nil, fmt.Errorf("failed to add toxic to proxy %s: %w", options.ProxyName, err)
 	}
 
 	return toxic, nil
@@ -169,7 +169,7 @@ func (client *Client) AddToxic(options *ToxicOptions) (*Toxic, error) {
 func (client *Client) UpdateToxic(options *ToxicOptions) (*Toxic, error) {
 	proxy, err := client.Proxy(options.ProxyName)
 	if err != nil {
-		return nil, fmt.Errorf("failed to retrieve proxy with name `%s`: %v", options.ProxyName, err)
+		return nil, fmt.Errorf("failed to retrieve proxy with name `%s`: %w", options.ProxyName, err)
 	}
 
 	toxic, err := proxy.UpdateToxic(
@@ -181,7 +181,7 @@ func (client *Client) UpdateToxic(options *ToxicOptions) (*Toxic, error) {
 	if err != nil {
 		return nil,
 			fmt.Errorf(
-				"failed to update toxic '%s' of proxy '%s': %v",
+				"failed to update toxic '%s' of proxy '%s': %w",
 				options.ToxicName, options.ProxyName, err,
 			)
 	}
@@ -193,13 +193,13 @@ func (client *Client) UpdateToxic(options *ToxicOptions) (*Toxic, error) {
 func (client *Client) RemoveToxic(options *ToxicOptions) error {
 	proxy, err := client.Proxy(options.ProxyName)
 	if err != nil {
-		return fmt.Errorf("failed to retrieve proxy with name `%s`: %v", options.ProxyName, err)
+		return fmt.Errorf("failed to retrieve proxy with name `%s`: %w", options.ProxyName, err)
 	}
 
 	err = proxy.RemoveToxic(options.ToxicName)
 	if err != nil {
 		return fmt.Errorf(
-			"failed to remove toxic '%s' from proxy '%s': %v",
+			"failed to remove toxic '%s' from proxy '%s': %w",
 			options.ToxicName, options.ProxyName, err,
 		)
 	}

@@ -1,6 +1,7 @@
 package toxiproxy_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -105,6 +106,43 @@ func TestClient_AuthToken(t *testing.T) {
 
 			if authorization != tc.expected {
 				t.Errorf("got Authorization %q; expected %q", authorization, tc.expected)
+			}
+		})
+	}
+}
+
+func TestClient_ToxicErrors(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		failLookup bool
+	}{
+		{"proxy lookup", true},
+		{"toxic operation", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && !tc.failLookup {
+					w.Write([]byte(`{"name":"example"}`))
+					return
+				}
+				w.WriteHeader(http.StatusNotFound)
+				w.Write([]byte(`{"error":"not found","status":404}`))
+			}))
+			defer server.Close()
+
+			client := toxiproxy.NewClient(server.URL)
+			opts := &toxiproxy.ToxicOptions{ProxyName: "example", ToxicName: "delay", ToxicType: "latency"}
+			_, addErr := client.AddToxic(opts)
+			_, updateErr := client.UpdateToxic(opts)
+			removeErr := client.RemoveToxic(opts)
+
+			for op, err := range map[string]error{"add": addErr, "update": updateErr, "remove": removeErr} {
+				var apiErr *toxiproxy.ApiError
+				if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+					t.Errorf("%s: expected a wrapped 404 ApiError, got %v", op, err)
+				}
 			}
 		})
 	}
