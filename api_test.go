@@ -318,6 +318,53 @@ func TestPopulateExistingProxy(t *testing.T) {
 	})
 }
 
+func TestPopulateExistingProxyEnabledState(t *testing.T) {
+	tests := []struct {
+		name      string
+		initial   bool
+		requested bool
+	}{
+		{name: "enable", initial: false, requested: true},
+		{name: "disable", initial: true, requested: false},
+		{name: "already enabled", initial: true, requested: true},
+		{name: "already disabled", initial: false, requested: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			WithServer(t, func(addr string) {
+				config := []tclient.Proxy{
+					{
+						Name:     "test",
+						Listen:   "127.0.0.1:0",
+						Upstream: "localhost:7171",
+						Enabled:  tt.initial,
+					},
+				}
+				proxies, err := client.Populate(config)
+				if err != nil {
+					t.Fatal("Unable to populate initial proxy:", err)
+				}
+
+				config[0].Listen = proxies[0].Listen
+				config[0].Enabled = tt.requested
+				proxies, err = client.Populate(config)
+				if err != nil {
+					t.Fatal("Unable to update existing proxy:", err)
+				}
+				if proxies[0].Enabled != tt.requested {
+					t.Errorf("Expected enabled=%t, got %t", tt.requested, proxies[0].Enabled)
+				}
+
+				conn := AssertProxyUp(t, proxies[0].Listen, tt.requested)
+				if conn != nil {
+					conn.Close()
+				}
+			})
+		})
+	}
+}
+
 func TestPopulateWithBadName(t *testing.T) {
 	WithServer(t, func(addr string) {
 		testProxies, err := client.Populate([]tclient.Proxy{
