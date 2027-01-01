@@ -54,6 +54,10 @@ func (collection *ProxyCollection) AddOrReplace(proxy *Proxy, start bool) (*Prox
 		}
 
 		if !differs {
+			proxy.Enabled = start
+			if err := existing.Update(proxy); err != nil {
+				return nil, err
+			}
 			return existing, nil
 		}
 		existing.Stop()
